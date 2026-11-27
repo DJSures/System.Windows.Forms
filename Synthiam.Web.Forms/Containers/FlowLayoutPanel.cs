@@ -96,7 +96,7 @@ namespace System.Windows.Forms {
             .Append(child.Margin.Left).Append("px;");
         builder.AddAttribute(seq++, "style", sb.ToString());
 
-        child.BuildRenderTree(builder, ref seq);
+        RenderChildControl(builder, ref seq, child);
         builder.CloseElement();
       }
     }

@@ -248,8 +248,9 @@ namespace System.Windows.Forms {
         int colSpan = GetColumnSpan(child);
         int rowSpan = GetRowSpan(child);
 
-        // Wrap child in a grid cell div
+        // Wrap child in a grid cell div (keyed so the child's view survives sibling changes)
         builder.OpenElement(seq++, "div");
+        builder.SetKey(child);
 
         var cellStyle = new StringBuilder();
         cellStyle.Append("grid-column:").Append(col + 1);
@@ -263,7 +264,7 @@ namespace System.Windows.Forms {
 
         builder.AddAttribute(seq++, "style", cellStyle.ToString());
 
-        child.BuildRenderTree(builder, ref seq);
+        RenderChildControl(builder, ref seq, child);
 
         builder.CloseElement();
 

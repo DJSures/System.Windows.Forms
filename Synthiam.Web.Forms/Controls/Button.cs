@@ -72,6 +72,12 @@ namespace System.Windows.Forms {
       set { _image = value; NotifyStateChanged(); }
     }
 
+    internal override void InvalidateImageCache() {
+
+      base.InvalidateImageCache();
+      _image?.InvalidateDataUri();
+    }
+
     public ContentAlignment ImageAlign {
       get => _imageAlign;
       set { _imageAlign = value; NotifyStateChanged(); }

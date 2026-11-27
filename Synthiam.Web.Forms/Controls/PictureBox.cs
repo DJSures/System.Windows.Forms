@@ -26,7 +26,19 @@ namespace System.Windows.Forms {
 
     public Image Image {
       get => _image;
-      set { _image = value; NotifyStateChanged(); }
+      set {
+
+        // Re-assigning the same bitmap after drawing on it must show the new pixels
+        value?.InvalidateDataUri();
+        _image = value;
+        NotifyStateChanged();
+      }
+    }
+
+    internal override void InvalidateImageCache() {
+
+      base.InvalidateImageCache();
+      _image?.InvalidateDataUri();
     }
 
     public string ImageLocation {

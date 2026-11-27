@@ -180,7 +180,7 @@ namespace System.Windows.Forms {
         builder.AddAttribute(seq++, "class", "swf-splitcontainer-panel1");
         builder.AddAttribute(seq++, "style",
           $"flex:0 0 {_splitterDistance}px;min-{sizeProperty}:{_panel1MinSize}px;position:relative;overflow:auto;");
-        _panel1.BuildRenderTree(builder, ref seq);
+        RenderChildControl(builder, ref seq, _panel1);
         builder.CloseElement();
       }
 
@@ -201,7 +201,7 @@ namespace System.Windows.Forms {
         builder.AddAttribute(seq++, "class", "swf-splitcontainer-panel2");
         builder.AddAttribute(seq++, "style",
           $"flex:1 1 auto;min-{sizeProperty}:{_panel2MinSize}px;position:relative;overflow:auto;");
-        _panel2.BuildRenderTree(builder, ref seq);
+        RenderChildControl(builder, ref seq, _panel2);
         builder.CloseElement();
       }
     }

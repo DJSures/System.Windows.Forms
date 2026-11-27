@@ -324,7 +324,7 @@ namespace System.Windows.Forms {
         builder.OpenElement(seq++, "div");
         builder.AddAttribute(seq++, "class", "swf-tabcontrol-content");
         builder.AddAttribute(seq++, "style", "flex:1 1 auto;position:relative;overflow:auto;");
-        selectedPage.BuildRenderTree(builder, ref seq);
+        RenderChildControl(builder, ref seq, selectedPage);
         builder.CloseElement();
       }
     }
