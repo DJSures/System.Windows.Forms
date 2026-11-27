@@ -35,6 +35,10 @@ namespace System.Windows.Forms {
 
         _controls.Add(value);
         value._parent = _owner;
+
+        // Child style depends on the parent type (absolute vs. managed layout)
+        value.InvalidateCssStyle();
+        value._renderDirty = true;
         value.OnParentChanged(EventArgs.Empty);
         _owner.OnControlAdded(new ControlEventArgs(value));
         _owner.NotifyStateChanged();
@@ -70,6 +74,8 @@ namespace System.Windows.Forms {
 
         _controls.Remove(value);
         value._parent = null;
+        value.InvalidateCssStyle();
+        value._renderDirty = true;
         value.OnParentChanged(EventArgs.Empty);
         _owner.OnControlRemoved(new ControlEventArgs(value));
         _owner.NotifyStateChanged();
@@ -208,6 +214,10 @@ namespace System.Windows.Forms {
             c._parent.Controls.Remove(c);
           _controls.Insert(index, c);
           c._parent = _owner;
+
+          // Child style depends on the parent type (absolute vs. managed layout)
+          c.InvalidateCssStyle();
+          c._renderDirty = true;
           c.OnParentChanged(EventArgs.Empty);
           _owner.OnControlAdded(new ControlEventArgs(c));
           _owner.NotifyStateChanged();

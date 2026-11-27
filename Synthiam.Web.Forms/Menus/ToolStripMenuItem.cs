@@ -57,6 +57,9 @@ namespace System.Windows.Forms {
         if (_dropDownItems == null) {
           // Create a temporary ToolStrip to host the collection
           if (_dropDown == null) _dropDown = new ToolStripDropDownMenu();
+
+          // The owning strip renders this drop-down inline, so route its changes there
+          _dropDown.OwnerItem = this;
           _dropDownItems = _dropDown.Items;
         }
         return _dropDownItems;
@@ -112,8 +115,21 @@ namespace System.Windows.Forms {
     public bool HasDropDownItems => _dropDownItems != null && _dropDownItems.Count > 0;
 
     public ToolStripDropDown DropDown {
-      get => _dropDown ?? (_dropDown = new ToolStripDropDownMenu());
-      set => _dropDown = value;
+      get {
+
+        if (_dropDown == null)
+          _dropDown = new ToolStripDropDownMenu { OwnerItem = this };
+
+        return _dropDown;
+      }
+      set {
+
+        _dropDown = value;
+
+        // Route the drop-down's change notifications to the strip that renders it
+        if (_dropDown != null && _dropDown.OwnerItem == null)
+          _dropDown.OwnerItem = this;
+      }
     }
 
     public event EventHandler CheckedChanged;
@@ -644,6 +660,12 @@ namespace System.Windows.Forms {
       get => _ownerItem;
       set => _ownerItem = value;
     }
+
+    /// <summary>
+    /// A drop-down hosted by a menu item is drawn inline by the item's owning
+    /// strip, so its change notifications and events go to that strip's view.
+    /// </summary>
+    internal override Control InlineRenderHost => Parent == null ? _ownerItem?.Owner : null;
 
     public bool AutoClose {
       get => _autoClose;

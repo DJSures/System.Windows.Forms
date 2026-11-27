@@ -15,11 +15,7 @@
             <div class="swf-modal-body">
                 @if (Form != null)
                 {
-                    @((Microsoft.AspNetCore.Components.RenderFragment)(builder =>
-                    {
-                        int seq = 0;
-                        Form.BuildRenderTree(builder, ref seq);
-                    }))
+                    <ControlView @key="Form" Control="Form" />
                 }
                 else if (ChildContent != null)
                 {

@@ -116,6 +116,20 @@ namespace System.Windows.Forms {
     public static event EventHandler Idle;
     public static event ThreadExceptionEventHandler ThreadException;
 
+    /// <summary>
+    /// Routes an exception from a UI callback (timer tick etc.) to ThreadException,
+    /// like WinForms does, instead of crashing the process / circuit.
+    /// </summary>
+    internal static void RaiseThreadException(Exception ex) {
+
+      var handler = ThreadException;
+
+      if (handler != null)
+        handler(null, new ThreadExceptionEventArgs(ex));
+      else
+        System.Diagnostics.Trace.TraceError("Synthiam.Web.Forms unhandled UI exception: " + ex);
+    }
+
     // ═══════════════════════════════════════════════
     // FormCollection
     // ═══════════════════════════════════════════════

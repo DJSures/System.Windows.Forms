@@ -3,13 +3,12 @@
 @implements IDisposable
 
 <div class="swf-usercontrol-host" style="width:100%;height:100%;position:relative;">
+    @* Flushes all pending control renders in one batch *@
+    <RenderPump />
+
     @if (UserControl != null)
     {
-        @((Microsoft.AspNetCore.Components.RenderFragment)(builder =>
-        {
-            int seq = 0;
-            UserControl.BuildRenderTree(builder, ref seq);
-        }))
+        <ControlView @key="UserControl" Control="UserControl" />
     }
 </div>
 

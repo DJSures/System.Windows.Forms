@@ -13,6 +13,7 @@ using System.Text;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Rendering;
 using Synthiam.Web.Forms;
+using Synthiam.Web.Forms.Rendering;
 using BlazorMouseEventArgs = Microsoft.AspNetCore.Components.Web.MouseEventArgs;
 using BlazorKeyboardEventArgs = Microsoft.AspNetCore.Components.Web.KeyboardEventArgs;
 using BlazorFocusEventArgs = Microsoft.AspNetCore.Components.Web.FocusEventArgs;
@@ -146,6 +147,18 @@ namespace System.Windows.Forms {
     internal Func<Action, System.Threading.Tasks.Task> _blazorInvokeAsync;
     private bool _layoutSuspended;
 
+    /// <summary>
+    /// The Blazor component currently hosting this control (null while not mounted).
+    /// Each control renders in its own view so a change re-renders only that control.
+    /// </summary>
+    internal ControlView _hostView;
+
+    /// <summary>
+    /// True when the control changed since its last render. Lets a parent re-render
+    /// skip children that did not change.
+    /// </summary>
+    internal volatile bool _renderDirty = true;
+
     // ═══════════════════════════════════════════════
     // Cached render strings – avoids rebuilding on
     // every Blazor render and keeps the same object
@@ -210,7 +223,17 @@ namespace System.Windows.Forms {
 
     public string Name {
       get => _name;
-      set => _name = value ?? string.Empty;
+      set {
+
+        var name = value ?? string.Empty;
+
+        // Name drives the element id attribute
+        if (_name != name) {
+
+          _name = name;
+          NotifyStateChanged();
+        }
+      }
     }
 
     public object Tag {
@@ -240,18 +263,35 @@ namespace System.Windows.Forms {
           OnSizeChanged(EventArgs.Empty);
           OnResize(EventArgs.Empty);
           NotifyStateChanged();
+
+          // Layout containers (flow/table) size the slot that wraps this control
+          notifyParentIfManaged();
         }
       }
     }
 
     public virtual Size MinimumSize {
       get => _minimumSize;
-      set => _minimumSize = value;
+      set {
+
+        if (_minimumSize != value) {
+
+          _minimumSize = value;
+          NotifyStateChanged();
+        }
+      }
     }
 
     public virtual Size MaximumSize {
       get => _maximumSize;
-      set => _maximumSize = value;
+      set {
+
+        if (_maximumSize != value) {
+
+          _maximumSize = value;
+          NotifyStateChanged();
+        }
+      }
     }
 
     public int Width {
@@ -303,6 +343,9 @@ namespace System.Windows.Forms {
           InvalidateCssStyle();
           OnDockChanged(EventArgs.Empty);
           NotifyStateChanged();
+
+          // The parent groups children by dock style, so it must re-layout
+          _parent?.NotifyStateChanged();
         }
       }
     }
@@ -335,6 +378,9 @@ namespace System.Windows.Forms {
           _margin = value;
           InvalidateCssStyle();
           NotifyStateChanged();
+
+          // Flow layout applies the margin on the wrapping slot
+          notifyParentIfManaged();
         }
       }
     }
@@ -393,18 +439,35 @@ namespace System.Windows.Forms {
           _visible = value;
           OnVisibleChanged(EventArgs.Empty);
           NotifyStateChanged();
+
+          // The parent decides which children (and dock groups) exist
+          _parent?.NotifyStateChanged();
         }
       }
     }
 
     public int TabIndex {
       get => _tabIndex;
-      set => _tabIndex = value;
+      set {
+
+        if (_tabIndex != value) {
+
+          _tabIndex = value;
+          NotifyStateChanged();
+        }
+      }
     }
 
     public bool TabStop {
       get => _tabStop;
-      set => _tabStop = value;
+      set {
+
+        if (_tabStop != value) {
+
+          _tabStop = value;
+          NotifyStateChanged();
+        }
+      }
     }
 
     public virtual Cursor Cursor {
@@ -420,7 +483,15 @@ namespace System.Windows.Forms {
 
     public bool AutoSize {
       get => _autoSize;
-      set => _autoSize = value;
+      set {
+
+        // AutoSize decides whether width/height are emitted in the style
+        if (_autoSize != value) {
+
+          _autoSize = value;
+          NotifyStateChanged();
+        }
+      }
     }
 
     public AutoScaleMode AutoScaleMode {
@@ -457,7 +528,14 @@ namespace System.Windows.Forms {
 
     public virtual RightToLeft RightToLeft {
       get => _rightToLeft;
-      set => _rightToLeft = value;
+      set {
+
+        if (_rightToLeft != value) {
+
+          _rightToLeft = value;
+          NotifyStateChanged();
+        }
+      }
     }
 
     public bool IsDisposed => _isDisposed;
@@ -708,6 +786,10 @@ namespace System.Windows.Forms {
       _layoutSuspended = false;
       if (performLayout)
         PerformLayout();
+
+      // Flush any change recorded while suspended (render is independent of performLayout)
+      if (_renderDirty)
+        NotifyStateChanged();
     }
 
     public void PerformLayout() {
@@ -719,13 +801,51 @@ namespace System.Windows.Forms {
     // Invalidation / painting
     // ═══════════════════════════════════════════════
 
-    public void Invalidate() { NotifyStateChanged(); }
-    public void Invalidate(Rectangle rc) { NotifyStateChanged(); }
-    public void Invalidate(bool invalidateChildren) { NotifyStateChanged(); }
+    public void Invalidate() {
+
+      // Images may have been drawn on in place - re-encode them on the next render
+      InvalidateImageCache();
+      NotifyStateChanged();
+    }
+
+    public void Invalidate(Rectangle rc) { Invalidate(); }
+
+    public void Invalidate(bool invalidateChildren) {
+
+      if (invalidateChildren)
+        invalidateTree(this);
+      else
+        Invalidate();
+    }
+
     public void Update() { NotifyStateChanged(); }
 
     protected void UpdateStyles() { }
-    public virtual void Refresh() { Invalidate(); Update(); }
+
+    /// <summary>
+    /// Forces this control AND all descendants to re-render (WinForms Refresh semantics).
+    /// Use as a safety valve when state was changed without going through a property setter.
+    /// </summary>
+    public virtual void Refresh() { invalidateTree(this); }
+
+    private static void invalidateTree(Control control) {
+
+      control.Invalidate();
+
+      var children = control._controls.GetAll();
+
+      for (int i = 0; i < children.Count; i++)
+        invalidateTree(children[i]);
+    }
+
+    /// <summary>
+    /// Drops cached data URIs for images owned by this control so in-place
+    /// drawing shows up. Controls with their own Image property extend this.
+    /// </summary>
+    internal virtual void InvalidateImageCache() {
+
+      _backgroundImage?.InvalidateDataUri();
+    }
 
     // ═══════════════════════════════════════════════
     // Visibility / ordering
@@ -740,6 +860,10 @@ namespace System.Windows.Forms {
         _zIndex = System.Threading.Interlocked.Increment(ref _zIndexCounter);
         InvalidateCssStyle();
         NotifyStateChanged();
+
+        // Parent picks the topmost Fill-docked child
+        if (_dock == DockStyle.Fill)
+          _parent.NotifyStateChanged();
       }
     }
 
@@ -748,6 +872,10 @@ namespace System.Windows.Forms {
         _zIndex = 0;
         InvalidateCssStyle();
         NotifyStateChanged();
+
+        // Parent picks the topmost Fill-docked child
+        if (_dock == DockStyle.Fill)
+          _parent.NotifyStateChanged();
       }
     }
 
@@ -970,38 +1098,76 @@ namespace System.Windows.Forms {
     // Blazor state notification
     // ═══════════════════════════════════════════════
 
+    /// <summary>
+    /// Marks this control as changed and schedules a re-render of ONLY this
+    /// control's view. Safe to call from any thread: requests are coalesced
+    /// per circuit and flushed in one render batch (max ~60 fps for
+    /// background changes, immediately after UI events).
+    /// </summary>
     internal void NotifyStateChanged() {
-      // Skip during layout suspension or before first render
+
+      // Any visual property may have changed: rebuild cached CSS on next render
+      _cachedCssStyle = null;
+      _cachedCssClasses = null;
+      _renderDirty = true;
+
+      // While layout is suspended the change is only recorded; ResumeLayout flushes it
       if (_layoutSuspended)
         return;
-      if (!_handleCreated && _stateChanged == null)
-        return;
 
-      // Walk up - skip if any ancestor is suspended
-      var p = _parent;
-      while (p != null) {
-        if (p._layoutSuspended)
-          return;
-        if (p._stateChanged != null) {
-          p._stateChanged.Invoke();
-          return;
-        }
-        p = p._parent;
+      // Normal case: the control is mounted in its own view
+      var view = _hostView;
+
+      if (view != null) {
+
+        view.RequestRender();
+        return;
       }
-      // Direct callback on this control
-      _stateChanged?.Invoke();
+
+      // Top-level / modal forms are rendered directly by their host component
+      if (_stateChanged != null) {
+
+        _stateChanged.Invoke();
+        return;
+      }
+
+      // Controls whose content is drawn inline by another control (e.g. drop-down menus)
+      InlineRenderHost?.NotifyStateChanged();
+
+      // Otherwise the control is not on screen: nothing to do. The dirty flag
+      // makes it render when its parent mounts it.
     }
 
     /// <summary>
-    /// Gets the Blazor component receiver for EventCallback.
-    /// Walks up the parent chain to find the root form's _blazorReceiver.
-    /// Falls back to 'this' if no receiver is found (events still fire but re-render may not trigger).
+    /// For controls that never get their own view because another control
+    /// renders their content inline (drop-down menus rendered by their owning
+    /// strip). Changes are forwarded to that host.
+    /// </summary>
+    internal virtual Control InlineRenderHost => null;
+
+    /// <summary>Layout containers draw a slot around each child from its size/margin.</summary>
+    private void notifyParentIfManaged() {
+
+      if (_parent != null && _parent.ManagesChildLayout)
+        _parent.NotifyStateChanged();
+    }
+
+    /// <summary>
+    /// Gets the Blazor component receiver for EventCallback: the view that
+    /// renders this control, so an event re-renders that control only.
+    /// Falls back to the host (FormRenderer) receiver, then 'this'.
     /// </summary>
     internal object GetBlazorReceiver() {
-      if (_blazorReceiver != null)
-        return _blazorReceiver;
-      if (_parent != null)
-        return _parent.GetBlazorReceiver();
+
+      for (Control c = this; c != null; c = c._parent ?? c.InlineRenderHost) {
+
+        if (c._hostView != null)
+          return c._hostView;
+
+        if (c._blazorReceiver != null)
+          return c._blazorReceiver;
+      }
+
       return this;
     }
 
@@ -1263,9 +1429,23 @@ namespace System.Windows.Forms {
         for (int i = 0; i < _controls.Count; i++) {
           var child = _controls[i];
           if (child.Visible && child.Dock == DockStyle.None)
-            child.BuildRenderTree(builder, ref seq);
+            RenderChildControl(builder, ref seq, child);
         }
       }
+    }
+
+    /// <summary>
+    /// Emits a child control as its own keyed ControlView component. The child
+    /// re-renders independently, and is skipped when this parent re-renders
+    /// unless the child itself changed. Containers must use this instead of
+    /// calling child.BuildRenderTree inline.
+    /// </summary>
+    internal static void RenderChildControl(RenderTreeBuilder builder, ref int seq, Control child) {
+
+      builder.OpenComponent<ControlView>(seq++);
+      builder.SetKey(child);
+      builder.AddComponentParameter(seq++, nameof(ControlView.Control), child);
+      builder.CloseComponent();
     }
 
     private void RenderDockedGroup(RenderTreeBuilder builder, ref int seq, DockStyle dock) {
@@ -1281,12 +1461,12 @@ namespace System.Windows.Forms {
           }
         }
         if (topmost != null)
-          topmost.BuildRenderTree(builder, ref seq);
+          RenderChildControl(builder, ref seq, topmost);
       } else {
         for (int i = 0; i < _controls.Count; i++) {
           var child = _controls[i];
           if (child.Visible && child.Dock == dock)
-            child.BuildRenderTree(builder, ref seq);
+            RenderChildControl(builder, ref seq, child);
         }
       }
     }

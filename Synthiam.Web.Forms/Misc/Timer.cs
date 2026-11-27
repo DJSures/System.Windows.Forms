@@ -69,13 +69,58 @@ namespace System.Windows.Forms {
       Enabled = false;
     }
 
+    /// <summary>1 while a tick is queued or running (WinForms never overlaps WM_TIMER ticks).</summary>
+    private int _tickBusy;
+
     private void StartInternal() {
       StopInternal();
       _internalTimer = new System.Threading.Timer(
-        _ => OnTick(EventArgs.Empty),
+        onTimerCallback,
         null,
         _interval,
         _interval);
+    }
+
+    private void onTimerCallback(object state) {
+
+      // Coalesce: if the previous tick has not finished, drop this one instead of
+      // piling work onto the UI dispatcher (that pile-up makes the app crawl)
+      if (System.Threading.Interlocked.CompareExchange(ref _tickBusy, 1, 0) != 0)
+        return;
+
+      // WinForms timers tick on the UI thread: run on the Blazor dispatcher so the
+      // handler never races the renderer while it reads the control tree
+      var invokeAsync = Form._globalBlazorInvokeAsync;
+
+      if (invokeAsync == null) {
+
+        runTick();
+        return;
+      }
+
+      try {
+
+        invokeAsync(runTick);
+      } catch (Exception ex) {
+
+        System.Threading.Volatile.Write(ref _tickBusy, 0);
+        Application.RaiseThreadException(ex);
+      }
+    }
+
+    private void runTick() {
+
+      try {
+
+        if (_enabled && !_isDisposed)
+          OnTick(EventArgs.Empty);
+      } catch (Exception ex) {
+
+        Application.RaiseThreadException(ex);
+      } finally {
+
+        System.Threading.Volatile.Write(ref _tickBusy, 0);
+      }
     }
 
     private void StopInternal() {

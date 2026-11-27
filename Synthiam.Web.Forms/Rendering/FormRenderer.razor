@@ -3,13 +3,13 @@
 @implements IDisposable
 
 <div class="swf-application" style="width:100%;height:100%;position:relative;overflow:hidden;">
+    @* Flushes all pending control renders in one batch *@
+    <RenderPump />
+
     @if (Form != null)
     {
-        @((Microsoft.AspNetCore.Components.RenderFragment)(builder =>
-        {
-            int seq = 0;
-            Form.BuildRenderTree(builder, ref seq);
-        }))
+        @* The form renders in its own view; re-rendering this host does not re-render the form unless it changed *@
+        <ControlView @key="Form" Control="Form" />
 
         @* Render modal form dialogs *@
         @foreach (var modal in Form._modalStack.ToArray())
@@ -175,6 +175,15 @@
             Form._blazorReceiver = null;
             Form._blazorInvokeAsync = null;
         }
+
+        // Don't leave timers/dialogs posting to a dead circuit's dispatcher
+        if (ReferenceEquals(Form._globalBlazorReceiver, this))
+        {
+            Form._globalBlazorReceiver = null;
+            Form._globalBlazorInvokeAsync = null;
+            Form._globalStateChanged = null;
+        }
+
         MessageBox._notifyRenderer = null;
     }
 }
